@@ -15,7 +15,12 @@ import { slugify } from "./slug";
  * them names the club and carries the app's mark, because that is the whole
  * point of the thing travelling.
  */
-export type CardStep = { rank: number; name: string };
+export type CardStep = {
+  rank: number;
+  name: string;
+  /** Which of the card's podiums it stands on — see ResultCardSpec.groups. */
+  group?: number;
+};
 
 /** A club, as a link preview: who they are and how many of them there are.
  *
@@ -70,6 +75,9 @@ export type ResultCardSpec = {
   /** When it ran. Empty for a tournament nobody dated. */
   subtitle: string;
   steps: CardStep[];
+  /** A league crowned per division: one small podium per label, side by
+   *  side, each step's `group` saying which. Absent for one podium. */
+  groups?: string[];
   fileName: string;
 };
 
@@ -162,24 +170,37 @@ export function gameCardSpec({
   };
 }
 
+/** Everyone on a per-division card, podium by podium, in the order the
+ *  steps come out of `resultCardSpec` — what a caller lines avatars up with. */
+export const divisionPodiumIds = (divisions: { places: Places }[]) =>
+  divisions.flatMap((d) => podiumIds(d.places));
+
 export function resultCardSpec({
   club,
   title,
   subtitle,
   places,
+  divisions,
   nameOf,
 }: {
   club: string;
   title: string;
   subtitle: string | null;
   places: Places;
+  /** Set for a league crowned per division; `places` is then ignored. */
+  divisions?: { label: string; places: Places }[];
   nameOf: (playerId: number) => string;
 }): ResultCardSpec {
   return {
     club,
     title,
     subtitle: subtitle ?? "",
-    steps: podiumSteps(places, nameOf),
+    steps: divisions
+      ? divisions.flatMap((d, group) =>
+          podiumSteps(d.places, nameOf).map((step) => ({ ...step, group })),
+        )
+      : podiumSteps(places, nameOf),
+    groups: divisions?.map((d) => d.label),
     // Phones name the shared file in the caption of some apps and in the
     // camera roll of all of them, so it carries the club and the tournament
     // rather than "image.png".
@@ -204,6 +225,8 @@ export function podiumOrder(steps: CardStep[]): number[] {
   const at = (rank: number) => steps.findIndex((step) => step.rank === rank);
   const thirds = steps.flatMap((step, i) => (step.rank === 3 ? [i] : []));
   const [right, ...left] = thirds;
+  // No third, no middle to read from: left to right, as the app does.
+  if (thirds.length === 0) return [at(1), at(2)].filter((index) => index >= 0);
 
   return [
     ...left,

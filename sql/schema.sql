@@ -572,6 +572,36 @@ END $$;
 ALTER FUNCTION "public"."cut_fixtures"("p_tournament" integer, "p_from" "text", "p_to" "text", "p_fixtures" "jsonb", "p_drop" integer[]) OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."draw_knockout"("p_tournament" integer, "p_links" "jsonb") RETURNS "void"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO 'public'
+    AS $$
+BEGIN
+  IF NOT is_club_admin(tournament_club(p_tournament)) THEN
+    RAISE EXCEPTION 'only the club can make the draw' USING ERRCODE = '42501';
+  END IF;
+
+  -- The lock is what makes a double tap, or two admins, one draw.
+  PERFORM 1 FROM tournaments
+  WHERE id = p_tournament AND ko_draw_pending FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'this knockout is already drawn';
+  END IF;
+
+  UPDATE tournament_matches m
+  SET winner_to = (l->>'winner_to')::uuid, winner_to_slot = 2
+  FROM jsonb_array_elements(p_links) AS l
+  WHERE m.id = (l->>'id')::uuid
+    AND m.tournament_id = p_tournament
+    AND m.bracket = 'losers';
+
+  UPDATE tournaments SET ko_draw_pending = false WHERE id = p_tournament;
+END $$;
+
+
+ALTER FUNCTION "public"."draw_knockout"("p_tournament" integer, "p_links" "jsonb") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."drill_week_board"("p_drill_id" integer, "p_since" timestamp with time zone, "p_club_id" integer) RETURNS TABLE("player_id" bigint, "player_name" "text", "avatar_url" "text", "best_score" integer, "max_score" integer, "attempts" integer)
     LANGUAGE "sql" STABLE SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -2266,6 +2296,7 @@ CREATE TABLE IF NOT EXISTS "public"."tournaments" (
     "categories" smallint[],
     "winners" smallint DEFAULT 3 NOT NULL,
     "winners_by_category" boolean DEFAULT false NOT NULL,
+    "ko_draw_pending" boolean DEFAULT false NOT NULL,
     CONSTRAINT "tournaments_advance_check" CHECK ((("format" = 'group_knockout'::"text") = ("advance" IS NOT NULL))),
     CONSTRAINT "tournaments_advance_values_check" CHECK (("advance" = ANY (ARRAY[2, 4, 8, 16]))),
     CONSTRAINT "tournaments_categories_check" CHECK ((("categories" IS NULL) OR (("cardinality"("categories") > 0) AND ("categories" <@ ARRAY[(1)::smallint, (2)::smallint, (3)::smallint])))),
@@ -3810,6 +3841,12 @@ GRANT ALL ON FUNCTION "public"."create_club"("club_name" "text", "p_owner" "uuid
 GRANT ALL ON FUNCTION "public"."cut_fixtures"("p_tournament" integer, "p_from" "text", "p_to" "text", "p_fixtures" "jsonb", "p_drop" integer[]) TO "anon";
 GRANT ALL ON FUNCTION "public"."cut_fixtures"("p_tournament" integer, "p_from" "text", "p_to" "text", "p_fixtures" "jsonb", "p_drop" integer[]) TO "authenticated";
 GRANT ALL ON FUNCTION "public"."cut_fixtures"("p_tournament" integer, "p_from" "text", "p_to" "text", "p_fixtures" "jsonb", "p_drop" integer[]) TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."draw_knockout"("p_tournament" integer, "p_links" "jsonb") TO "anon";
+GRANT ALL ON FUNCTION "public"."draw_knockout"("p_tournament" integer, "p_links" "jsonb") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."draw_knockout"("p_tournament" integer, "p_links" "jsonb") TO "service_role";
 
 
 

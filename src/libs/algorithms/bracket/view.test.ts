@@ -8,7 +8,13 @@ import {
   sortPlayedMatches,
   tournamentResults,
   withdrawalWalkovers,
+  drawFeeders,
+  drawKnockout,
+  drawReady,
+  hideDraw,
 } from "./view";
+import { buildKnockout } from "./generate";
+import { resolveBracket } from "./resolve";
 import type { TournamentMatch } from "@/types";
 
 let seq = 0;
@@ -299,5 +305,71 @@ describe("withdrawals", () => {
     expect(seated).toContain(2);
     expect(seated).toContain(3);
     expect(seated).not.toContain(1);
+  });
+});
+
+describe("knockout draw", () => {
+  // 16 players, double elimination down to the last 8, the first seat of
+  // every match winning — so the losers side is decided and the draw is due.
+  const played = () => {
+    let ms = resolveBracket(
+      buildKnockout(
+        Array.from({ length: 16 }, (_, i) => i + 1),
+        { doubleElim: true, singleFrom: 8 },
+      ),
+    );
+    for (let guard = 0; guard < 100; guard++) {
+      const next = drawFeeders(ms).length
+        ? ms.find(
+            (m) =>
+              m.winner_id === null &&
+              m.p1_id !== null &&
+              m.p2_id !== null &&
+              !drawFeeders(ms).some((f) => f.target.id === m.id) &&
+              (m.bracket === "losers" || m.loser_to !== null),
+          )
+        : undefined;
+      if (!next) break;
+      next.winner_id = next.p1_id;
+      ms = resolveBracket(ms);
+    }
+    return ms;
+  };
+
+  it("hides the losers side's stage seats until the draw is made", () => {
+    const ms = played();
+    expect(drawReady(ms)).toBe(true);
+    const hidden = hideDraw(ms);
+    for (const { target } of drawFeeders(ms))
+      expect(hidden.find((m) => m.id === target.id)!.p2_id).toBeNull();
+    expect(drawFeeders(hidden)).toEqual([]);
+  });
+
+  it("sends every qualifier to a different seat, against nobody they have played", () => {
+    const ms = played();
+    for (let seed = 1; seed <= 20; seed++) {
+      let s = seed;
+      const random = () => (s = (s * 9301 + 49297) % 233280) / 233280;
+      const links = drawKnockout(ms, random);
+      expect(new Set(links.map((l) => l.winner_to)).size).toBe(links.length);
+
+      const drawn = resolveBracket(
+        ms.map((m) => {
+          const link = links.find((l) => l.id === m.id);
+          return link ? { ...m, winner_to: link.winner_to } : m;
+        }),
+      );
+      for (const { target } of drawFeeders(drawn)) {
+        const seat = drawn.find((m) => m.id === target.id)!;
+        const rematch = drawn.some(
+          (m) =>
+            m.id !== seat.id &&
+            m.winner_id !== null &&
+            [m.p1_id, m.p2_id].includes(seat.p1_id) &&
+            [m.p1_id, m.p2_id].includes(seat.p2_id),
+        );
+        expect(rematch).toBe(false);
+      }
+    }
   });
 });

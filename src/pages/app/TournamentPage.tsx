@@ -20,6 +20,7 @@ import {
   groupCount,
   raceFor,
   resolveBracket,
+  hideDraw,
   withdrawalWalkovers,
   withdrawnIds,
   seedEntrants,
@@ -101,6 +102,7 @@ export default function TournamentPage() {
     removeEntrant,
     setWithdrawn,
     fileWalkovers,
+    drawKnockout,
   } = useManageTournaments();
 
   const [isEditOpen, setIsEditOpen] = useState(false);
@@ -152,10 +154,11 @@ export default function TournamentPage() {
 
   // The stored rows only hold the seats known at generation; this fills in the
   // rest from the results so far, and settles any walkover they created.
-  const matches = useMemo(
-    () => resolveBracket(tournament?.tournament_matches ?? []),
-    [tournament],
-  );
+  // A knockout still to be drawn shows its losers-side seats empty.
+  const matches = useMemo(() => {
+    const resolved = resolveBracket(tournament?.tournament_matches ?? []);
+    return tournament?.ko_draw_pending ? hideDraw(resolved) : resolved;
+  }, [tournament]);
 
   // Built once from the whole tournament and handed to every view, so #12 is
   // the same match in the bracket, in the list and in a "loser of #12" seat.
@@ -817,6 +820,7 @@ export default function TournamentPage() {
                 addLateEntrant,
                 removeEntrant,
                 setWithdrawn,
+                drawKnockout,
               }}
               onEdit={() => setIsEditOpen(true)}
             />

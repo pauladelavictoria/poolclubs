@@ -275,3 +275,107 @@ export function withdrawalWalkovers(
  * how they got there, so the marks come off — on every page that shows them.
  */
 export const qualifyMarks = (status: string) => (status === "groups" ? 2 : 0);
+
+type DrawMatch = MatchLike & { bracket: BracketSide };
+
+/**
+ * The seats a double elimination's losers side fills in its single-elimination
+ * stage: each losers-side qualifier's match, and the stage match it feeds. A
+ * full double elimination feeds only the grand final, which is no draw — one
+ * qualifier, one seat.
+ */
+export function drawFeeders<T extends DrawMatch>(
+  matches: T[],
+): { feeder: T; target: T }[] {
+  const byId = new Map(matches.map((m) => [m.id, m]));
+  return matches.flatMap((feeder) => {
+    const target = feeder.winner_to ? byId.get(feeder.winner_to) : undefined;
+    return feeder.bracket === "losers" && target?.bracket === "winners"
+      ? [{ feeder, target }]
+      : [];
+  });
+}
+
+/** Whether every losers-side qualifier, and every winners-side one waiting
+ *  for them, is known — the moment the draw can be made. */
+export const drawReady = (matches: DrawMatch[]) => {
+  const feeders = drawFeeders(matches);
+  return (
+    feeders.length > 1 &&
+    feeders.every(
+      ({ feeder, target }) =>
+        feeder.winner_id !== null && target.p1_id !== null,
+    )
+  );
+};
+
+/**
+ * What a tournament with its draw still to make shows: the stage seats the
+ * losers side will fill stay empty, and unlinked, so nobody can read off the
+ * bracket who meets whom before the draw is made — and nobody can play them.
+ */
+export function hideDraw<T extends DrawMatch>(matches: T[]): T[] {
+  const feeders = drawFeeders(matches);
+  const feederIds = new Set(feeders.map((f) => f.feeder.id));
+  const targetIds = new Set(feeders.map((f) => f.target.id));
+  return matches.map((m) =>
+    feederIds.has(m.id)
+      ? { ...m, winner_to: null, winner_to_slot: null }
+      : targetIds.has(m.id)
+        ? { ...m, p2_id: null }
+        : m,
+  );
+}
+
+/**
+ * The draw itself: each losers-side qualifier into a stage seat at random, as
+ * WPA events draw theirs. Nobody meets someone they have already played if
+ * that can be done; failing that, nobody meets the one who just beat them on
+ * the winners side; failing that too, the fixed crossing the bracket was
+ * generated with.
+ * ponytail: rejection sampling, 500 tries a rule; the stage is 16 seats at
+ * most, where a valid draw turns up in a handful.
+ */
+export function drawKnockout<T extends DrawMatch>(
+  matches: T[],
+  random: () => number = Math.random,
+): { id: string; winner_to: string }[] {
+  if (!drawReady(matches)) throw new Error("draw not ready");
+  const feeders = drawFeeders(matches);
+  const settled = matches.filter(
+    (m) => m.winner_id !== null && m.p1_id !== null && m.p2_id !== null,
+  );
+  const met = (a: number, b: number) =>
+    settled.some(
+      (m) =>
+        (m.p1_id === a && m.p2_id === b) || (m.p1_id === b && m.p2_id === a),
+    );
+  // Beaten by them on the winners side — the rematch WPA events rule out.
+  const beatBy = (qualifier: number, waiting: number) =>
+    settled.some(
+      (m) =>
+        m.bracket === "winners" &&
+        m.winner_id === waiting &&
+        (m.p1_id === qualifier || m.p2_id === qualifier),
+    );
+
+  const rules = [
+    (q: number, w: number) => !met(q, w),
+    (q: number, w: number) => !beatBy(q, w),
+  ];
+  for (const ok of rules) {
+    for (let attempt = 0; attempt < 500; attempt++) {
+      const seats = feeders.map((f) => f.target);
+      for (let i = seats.length - 1; i > 0; i--) {
+        const j = Math.floor(random() * (i + 1));
+        [seats[i], seats[j]] = [seats[j], seats[i]];
+      }
+      if (feeders.every((f, i) => ok(f.feeder.winner_id!, seats[i].p1_id!)))
+        return feeders.map((f, i) => ({
+          id: f.feeder.id,
+          winner_to: seats[i].id,
+        }));
+    }
+  }
+  return feeders.map((f) => ({ id: f.feeder.id, winner_to: f.target.id }));
+}

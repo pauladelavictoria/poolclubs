@@ -549,60 +549,59 @@ export default function TournamentForm({
         </div>
       )}
 
-      {!locked && (
-        <fieldset className="space-y-1.5">
-          <Label htmlFor="tournament-race">{t("tournaments.raceTo")}</Label>
-          <div className={hasFinal ? "grid grid-cols-3 gap-3" : ""}>
-            <Input
-              id="tournament-race"
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={50}
-              value={raceTo}
-              onChange={(e) => setRaceTo(e.target.value)}
-              className="font-mono"
-              required
-              disabled={isSubmitting}
-            />
-            {/* Blank means "same as the base race" — an organiser who wants one
+      {/* Not behind `locked`: a race length is what a score is checked against,
+          not something the fixtures were generated from — and a final is
+          often lengthened once the groups are over. */}
+      <fieldset className="space-y-1.5">
+        <Label htmlFor="tournament-race">{t("tournaments.raceTo")}</Label>
+        <div className={hasFinal ? "grid grid-cols-3 gap-3" : ""}>
+          <Input
+            id="tournament-race"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={50}
+            value={raceTo}
+            onChange={(e) => setRaceTo(e.target.value)}
+            className="font-mono"
+            required
+            disabled={isSubmitting}
+          />
+          {/* Blank means "same as the base race" — an organiser who wants one
               length throughout should not have to type it three times. */}
-            {hasFinal && (
-              <>
-                <Input
-                  type="number"
-                  inputMode="numeric"
-                  min={1}
-                  max={50}
-                  value={raceSemi}
-                  placeholder={raceTo}
-                  aria-label={t("tournaments.raceSemi")}
-                  onChange={(e) => setRaceSemi(e.target.value)}
-                  className="font-mono"
-                  disabled={isSubmitting}
-                />
-                <Input
-                  type="number"
-                  inputMode="numeric"
-                  min={1}
-                  max={50}
-                  value={raceFinal}
-                  placeholder={raceTo}
-                  aria-label={t("tournaments.raceFinal")}
-                  onChange={(e) => setRaceFinal(e.target.value)}
-                  className="font-mono"
-                  disabled={isSubmitting}
-                />
-              </>
-            )}
-          </div>
-          <p className="text-caption text-ink-faint">
-            {hasFinal
-              ? t("tournaments.raceHint")
-              : t("tournaments.raceHintFlat")}
-          </p>
-        </fieldset>
-      )}
+          {hasFinal && (
+            <>
+              <Input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={50}
+                value={raceSemi}
+                placeholder={raceTo}
+                aria-label={t("tournaments.raceSemi")}
+                onChange={(e) => setRaceSemi(e.target.value)}
+                className="font-mono"
+                disabled={isSubmitting}
+              />
+              <Input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={50}
+                value={raceFinal}
+                placeholder={raceTo}
+                aria-label={t("tournaments.raceFinal")}
+                onChange={(e) => setRaceFinal(e.target.value)}
+                className="font-mono"
+                disabled={isSubmitting}
+              />
+            </>
+          )}
+        </div>
+        <p className="text-caption text-ink-faint">
+          {hasFinal ? t("tournaments.raceHint") : t("tournaments.raceHintFlat")}
+        </p>
+      </fieldset>
 
       <div className="flex justify-end gap-3 pt-2 sm:col-span-2">
         <Button

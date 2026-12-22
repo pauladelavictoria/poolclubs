@@ -317,3 +317,35 @@ describe("divisionPodiums", () => {
     ]);
   });
 });
+
+describe("standings — direct encounters", () => {
+  it("puts the winner of the match between two level entrants first, whatever the racks say", () => {
+    // 1 and 2 both win twice; 2 has the far better difference, but 1 beat 2.
+    const table = standings(
+      [1, 2, 3, 4],
+      [
+        fixture(1, 2, { winner: 1, racks: [5, 4] }),
+        fixture(1, 3, { winner: 1, racks: [5, 4] }),
+        fixture(1, 4, { winner: 4, racks: [4, 5] }),
+        fixture(2, 3, { winner: 2, racks: [5, 0] }),
+        fixture(2, 4, { winner: 2, racks: [5, 0] }),
+        fixture(3, 4, { winner: 3, racks: [5, 0] }),
+      ],
+      { win: 3, play: 1 },
+    );
+    expect(table.map((r) => r.playerId).slice(0, 2)).toEqual([1, 2]);
+  });
+
+  it("changes nothing when everyone is level, since then every match is a direct one", () => {
+    // A three-way cycle: each wins once, so the difference decides.
+    const table = standings(
+      [1, 2, 3],
+      [
+        fixture(1, 2, { winner: 1, racks: [5, 4] }),
+        fixture(2, 3, { winner: 2, racks: [5, 0] }),
+        fixture(3, 1, { winner: 3, racks: [5, 3] }),
+      ],
+    );
+    expect(table.map((r) => r.playerId)).toEqual([2, 1, 3]);
+  });
+});

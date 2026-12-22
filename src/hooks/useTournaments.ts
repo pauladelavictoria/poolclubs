@@ -15,6 +15,9 @@ import {
 import {
   buildLateEntry,
   planKnockout,
+  drawFeeders,
+  drawKnockout as drawLinks,
+  resolveBracket,
   planStart,
   type FixturePlan,
   type PlannedMatch,
@@ -358,13 +361,39 @@ export const useManageTournaments = () => {
      * next status) is planStart's; cut_fixtures applies it in one transaction.
      */
     startTournament: useMutation({
-      mutationFn: ({
+      mutationFn: async ({
         tournament,
         seededIds,
       }: {
         tournament: TournamentDetail;
         seededIds: number[];
-      }) => cut(tournament.id, planStart(tournament, seededIds)),
+      }) => {
+        const plan = planStart(tournament, seededIds);
+        await cut(tournament.id, plan);
+        // A double elimination with a single-elimination stage draws that
+        // stage once the losers side is decided — see drawKnockout.
+        // ponytail: a second write; if it fails the stage keeps the fixed
+        // crossing it was generated with, which is still a valid draw.
+        if (drawFeeders(plan.matches).length > 1)
+          await supabase
+            .from("tournaments")
+            .update({ ko_draw_pending: true })
+            .eq("id", tournament.id)
+            .throwOnError();
+      },
+      onSuccess: refresh,
+    }),
+
+    /** The losers side's qualifiers drawn into the single-elimination stage. */
+    drawKnockout: useMutation({
+      mutationFn: async (tournament: TournamentDetail) => {
+        await supabase
+          .rpc("draw_knockout", {
+            p_tournament: tournament.id,
+            p_links: drawLinks(resolveBracket(tournament.tournament_matches)),
+          })
+          .throwOnError();
+      },
       onSuccess: refresh,
     }),
 
