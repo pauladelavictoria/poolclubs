@@ -30,6 +30,7 @@ const DEFAULTS = {
   race_to: 5,
   points_win: 3,
   points_play: 1,
+  winners: 3,
 } as const;
 
 const ADVANCE = [2, 4, 8, 16];
@@ -84,6 +85,12 @@ export default function TournamentForm({
       cs.includes(c) ? cs.filter((x) => x !== c) : [...cs, c].sort(),
     );
   const [mode, setMode] = useState<GameMode>(initialValues?.mode ?? "single");
+  const [winners, setWinners] = useState(
+    initialValues?.winners ?? DEFAULTS.winners,
+  );
+  const [winnersByCategory, setWinnersByCategory] = useState(
+    initialValues?.winners_by_category ?? false,
+  );
   const [pairMinSum, setPairMinSum] = useState<number | null>(
     initialValues?.pair_min_sum ?? null,
   );
@@ -166,6 +173,10 @@ export default function TournamentForm({
       points_win: format === "league" ? Number(pointsWin) : DEFAULTS.points_win,
       points_play:
         format === "league" ? Number(pointsPlay) : DEFAULTS.points_play,
+      winners,
+      // Only a singles league has a table to split by division.
+      winners_by_category:
+        format === "league" && mode !== "doubles" && winnersByCategory,
     });
   };
 
@@ -451,6 +462,42 @@ export default function TournamentForm({
           </p>
         </fieldset>
       )}
+
+      {/* Not behind `locked`: who gets crowned is read off the results, not
+          generated into the draw, so it can still change once it is done. */}
+      <div className="space-y-1.5">
+        <Label htmlFor="tournament-winners">{t("tournaments.winners")}</Label>
+        <Select
+          id="tournament-winners"
+          value={winners}
+          onChange={(e) => setWinners(Number(e.target.value))}
+          disabled={isSubmitting}
+        >
+          {[1, 2, 3].map((n) => (
+            <option key={n} value={n}>
+              {n}
+            </option>
+          ))}
+        </Select>
+        {format === "league" && mode !== "doubles" && (
+          <div className="pt-1">
+            <input
+              id="tournament-winners-by-category"
+              type="checkbox"
+              checked={winnersByCategory}
+              onChange={(e) => setWinnersByCategory(e.target.checked)}
+              disabled={isSubmitting}
+              className="h-4 w-4 cursor-pointer rounded-[4px] accent-[var(--color-strike)] disabled:cursor-not-allowed"
+            />
+            <label
+              htmlFor="tournament-winners-by-category"
+              className="ml-2 text-caption text-ink"
+            >
+              {t("tournaments.winnersByCategory")}
+            </label>
+          </div>
+        )}
+      </div>
 
       {!locked && format === "double_elim" && (
         <div className="space-y-1.5">

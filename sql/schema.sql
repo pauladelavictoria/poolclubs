@@ -2232,7 +2232,8 @@ CREATE TABLE IF NOT EXISTS "public"."tournament_players" (
     "player_id" integer NOT NULL,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "paid" boolean DEFAULT false NOT NULL,
-    "partner_id" integer
+    "partner_id" integer,
+    "withdrawn" boolean DEFAULT false NOT NULL
 );
 
 
@@ -2263,6 +2264,8 @@ CREATE TABLE IF NOT EXISTS "public"."tournaments" (
     "mode" "public"."GameMode" DEFAULT 'single'::"public"."GameMode" NOT NULL,
     "pair_min_sum" smallint,
     "categories" smallint[],
+    "winners" smallint DEFAULT 3 NOT NULL,
+    "winners_by_category" boolean DEFAULT false NOT NULL,
     CONSTRAINT "tournaments_advance_check" CHECK ((("format" = 'group_knockout'::"text") = ("advance" IS NOT NULL))),
     CONSTRAINT "tournaments_advance_values_check" CHECK (("advance" = ANY (ARRAY[2, 4, 8, 16]))),
     CONSTRAINT "tournaments_categories_check" CHECK ((("categories" IS NULL) OR (("cardinality"("categories") > 0) AND ("categories" <@ ARRAY[(1)::smallint, (2)::smallint, (3)::smallint])))),
@@ -2278,7 +2281,8 @@ CREATE TABLE IF NOT EXISTS "public"."tournaments" (
     CONSTRAINT "tournaments_race_semi_check" CHECK ((("race_semi" IS NULL) OR (("race_semi" >= 1) AND ("race_semi" <= 50)))),
     CONSTRAINT "tournaments_race_to_check" CHECK ((("race_to" >= 1) AND ("race_to" <= 50))),
     CONSTRAINT "tournaments_single_from_check" CHECK (("single_from" = ANY (ARRAY[2, 4, 8, 16, 32]))),
-    CONSTRAINT "tournaments_status_check" CHECK (("status" = ANY (ARRAY['open'::"text", 'groups'::"text", 'running'::"text", 'done'::"text"])))
+    CONSTRAINT "tournaments_status_check" CHECK (("status" = ANY (ARRAY['open'::"text", 'groups'::"text", 'running'::"text", 'done'::"text"]))),
+    CONSTRAINT "tournaments_winners_check" CHECK ((("winners" >= 1) AND ("winners" <= 3)))
 );
 
 

@@ -1227,6 +1227,7 @@ export type Database = {
           partner_id: number | null
           player_id: number
           tournament_id: number
+          withdrawn: boolean
         }
         Insert: {
           created_at?: string
@@ -1234,6 +1235,7 @@ export type Database = {
           partner_id?: number | null
           player_id: number
           tournament_id: number
+          withdrawn?: boolean
         }
         Update: {
           created_at?: string
@@ -1241,6 +1243,7 @@ export type Database = {
           partner_id?: number | null
           player_id?: number
           tournament_id?: number
+          withdrawn?: boolean
         }
         Relationships: [
           {
@@ -1291,6 +1294,8 @@ export type Database = {
           single_from: number
           starts_on: string | null
           status: string
+          winners: number
+          winners_by_category: boolean
         }
         Insert: {
           advance?: number | null
@@ -1316,6 +1321,8 @@ export type Database = {
           single_from?: number
           starts_on?: string | null
           status?: string
+          winners?: number
+          winners_by_category?: boolean
         }
         Update: {
           advance?: number | null
@@ -1341,6 +1348,8 @@ export type Database = {
           single_from?: number
           starts_on?: string | null
           status?: string
+          winners?: number
+          winners_by_category?: boolean
         }
         Relationships: [
           {

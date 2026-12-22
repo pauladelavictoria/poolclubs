@@ -358,6 +358,8 @@ export const TOURNAMENT_FIELDS = [
   "points_play",
   "mode",
   "pair_min_sum",
+  "winners",
+  "winners_by_category",
 ] as const;
 
 export type TournamentValues = Pick<

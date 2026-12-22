@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import type { TournamentMatch } from "@/types";
+import type { Category, TournamentMatch } from "@/types";
 import {
   fixturesBetween,
   pairFixturesBetween,
   groupStandings,
   hasFixture,
+  divisionPodiums,
   leaguePodium,
   positionsByDay,
   resultFor,
@@ -283,6 +284,36 @@ describe("positionsByDay", () => {
     expect([...division[1].positions]).toEqual([
       [1, 1],
       [3, 2],
+    ]);
+  });
+});
+
+describe("divisionPodiums", () => {
+  it("ranks each division among its own and keeps only the winners asked for", () => {
+    // 1 beats everyone, then 2, 3, 4. Divisions: 1 and 3 are first division,
+    // 2 and 4 second; 5 never entered a division and is left out.
+    const table = standings(
+      [1, 2, 3, 4],
+      [
+        fixture(1, 2, { winner: 1, racks: [5, 0] }),
+        fixture(1, 3, { winner: 1, racks: [5, 0] }),
+        fixture(1, 4, { winner: 1, racks: [5, 0] }),
+        fixture(2, 3, { winner: 2, racks: [5, 0] }),
+        fixture(2, 4, { winner: 2, racks: [5, 0] }),
+        fixture(3, 4, { winner: 3, racks: [5, 0] }),
+      ],
+      { win: 3, play: 1 },
+    );
+    const division = new Map<number, Category>([
+      [1, 1],
+      [3, 1],
+      [2, 2],
+      [4, 2],
+    ]);
+
+    expect(divisionPodiums(table, (id) => division.get(id), 2)).toEqual([
+      { category: 1, places: { first: 1, second: 3, third: [] } },
+      { category: 2, places: { first: 2, second: 4, third: [] } },
     ]);
   });
 });

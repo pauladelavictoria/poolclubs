@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { dialogClasses } from "@/components/ui/cardStyles";
 import {
   LuGitFork,
@@ -20,6 +20,8 @@ import {
   groupCount,
   raceFor,
   resolveBracket,
+  withdrawalWalkovers,
+  withdrawnIds,
   seedEntrants,
   qualifyMarks,
   tournamentResults,
@@ -32,7 +34,9 @@ import LeagueTable from "@/components/tournaments/LeagueTable";
 import MatchList from "@/components/games/MatchList";
 import LeagueFixtures from "@/components/tournaments/LeagueFixtures";
 import { Fixtures } from "@/components/tournaments/Fixtures";
-import TournamentPodium from "@/components/tournaments/TournamentPodium";
+import TournamentPodium, {
+  DivisionPodiums,
+} from "@/components/tournaments/TournamentPodium";
 import { canEnterTournament } from "@/libs/algorithms/tournamentEntry";
 import { canPair, pairNameOf, partnersOf } from "@/libs/algorithms/pairs";
 import SocialBar from "@/components/social/SocialBar";
@@ -95,6 +99,8 @@ export default function TournamentPage() {
     recordResult,
     addLateEntrant,
     removeEntrant,
+    setWithdrawn,
+    fileWalkovers,
   } = useManageTournaments();
 
   const [isEditOpen, setIsEditOpen] = useState(false);
@@ -123,10 +129,17 @@ export default function TournamentPage() {
     () => partnersOf(tournament?.tournament_players ?? []),
     [tournament],
   );
-  const entrantName = useMemo(
-    () => pairNameOf(partners, nameOf),
-    [partners, nameOf],
+  const withdrawn = useMemo(
+    () => withdrawnIds(tournament?.tournament_players ?? []),
+    [tournament],
   );
+  const entrantName = useMemo(() => {
+    const name = pairNameOf(partners, nameOf);
+    return (id: number) =>
+      withdrawn.has(id)
+        ? `${name(id)} (${t("tournaments.withdrawnTag")})`
+        : name(id);
+  }, [partners, nameOf, withdrawn, t]);
 
   const paidById = new Map(
     (tournament?.tournament_players ?? []).map((e) => [e.player_id, e.paid]),
@@ -147,6 +160,21 @@ export default function TournamentPage() {
   // Built once from the whole tournament and handed to every view, so #12 is
   // the same match in the bracket, in the list and in a "loser of #12" seat.
   const index = useMemo(() => bracketIndex(matches), [matches]);
+
+  // Anyone who has left loses whatever they still had to play. Filed by
+  // whichever member has the page open, as soon as both seats are known —
+  // in a knockout that can be well after they left.
+  const owed = withdrawalWalkovers(matches, withdrawn);
+  const owedKey = owed.map((w) => w.id).join();
+  const canFile =
+    isMember &&
+    tournament?.club_id === activeClubId &&
+    (tournament?.status === "groups" || tournament?.status === "running");
+  useEffect(() => {
+    if (canFile && owedKey && !fileWalkovers.isPending)
+      fileWalkovers.mutate(owed);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on owedKey
+  }, [canFile, owedKey]);
 
   if (isLoading) return <PageSkeleton />;
   // Someone in two clubs can reach the other club's tournament by URL — RLS
@@ -208,6 +236,12 @@ export default function TournamentPage() {
     entrants,
     matches,
   );
+
+  // Pairs have no single division, so a couples league is always overall.
+  const byDivision =
+    tournament.format === "league" &&
+    tournament.winners_by_category &&
+    !isDoubles;
 
   const groupMatches = matches.filter((m) => m.bracket === "group");
   const groupsDone =
@@ -366,7 +400,19 @@ export default function TournamentPage() {
         {tournament.status === "done" && podium && (
           <Card className="overflow-hidden">
             <CardHeader title={t("tournaments.results")} />
-            <TournamentPodium places={podium} byId={byId} partners={partners} />
+            {byDivision ? (
+              <DivisionPodiums
+                table={leagueRows}
+                winners={tournament.winners}
+                byId={byId}
+              />
+            ) : (
+              <TournamentPodium
+                places={podium}
+                byId={byId}
+                partners={partners}
+              />
+            )}
             {/* Same target as the feed card's bar, so it is one thread seen
                 from two places rather than two threads. */}
             <div className="px-4 pb-3">
@@ -770,6 +816,7 @@ export default function TournamentPage() {
                 updateTournament,
                 addLateEntrant,
                 removeEntrant,
+                setWithdrawn,
               }}
               onEdit={() => setIsEditOpen(true)}
             />

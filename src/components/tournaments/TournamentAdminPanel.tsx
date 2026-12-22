@@ -21,6 +21,7 @@ type Manage = Pick<
   | "updateTournament"
   | "addLateEntrant"
   | "removeEntrant"
+  | "setWithdrawn"
 >;
 
 /** Typed out in full to remove an entrant: their played fixtures go too, and
@@ -74,6 +75,7 @@ export default function TournamentAdminPanel({
     updateTournament,
     addLateEntrant,
     removeEntrant,
+    setWithdrawn,
   } = manage;
   const [adding, setAdding] = useState("");
   const [addingPartner, setAddingPartner] = useState("");
@@ -96,6 +98,44 @@ export default function TournamentAdminPanel({
       "tournaments.started",
     );
   };
+
+  /** Who has left. A league drops them outright (removeEntrant); a draw
+   *  keeps them, walks them over, and leaves them out of the next phase. */
+  const withdrawals = tournament.format !== "league" && (
+    <fieldset className="space-y-2">
+      <legend className="text-body text-ink-soft">
+        {t("tournaments.withdrawnHint")}
+      </legend>
+      <ul className="divide-y divide-hairline rounded-control border border-hairline">
+        {tournament.tournament_players.map((e) => (
+          <li key={e.player_id}>
+            <label className="flex cursor-pointer items-center gap-3 px-3 py-2 text-body text-ink">
+              <input
+                type="checkbox"
+                checked={e.withdrawn}
+                disabled={setWithdrawn.isPending}
+                onChange={(ev) =>
+                  runMutation(
+                    setWithdrawn.mutateAsync({
+                      tournamentId,
+                      playerId: e.player_id,
+                      withdrawn: ev.target.checked,
+                    }),
+                    t,
+                    "common.saved",
+                  )
+                }
+                className="h-4 w-4 cursor-pointer rounded-[4px] accent-[var(--color-strike)]"
+              />
+              <span className="min-w-0 flex-1 truncate">
+                {entered.find((p) => p.id === e.player_id)?.name}
+              </span>
+            </label>
+          </li>
+        ))}
+      </ul>
+    </fieldset>
+  );
 
   if (tournament.status === "open") {
     return (
@@ -163,6 +203,7 @@ export default function TournamentAdminPanel({
           </Button>
           <TournamentEditButton onEdit={onEdit} />
         </div>
+        {withdrawals}
       </TournamentManagePanel>
     );
   }
@@ -303,6 +344,7 @@ export default function TournamentAdminPanel({
             </div>
           </div>
         )}
+        {withdrawals}
         <div className="flex flex-wrap gap-2">
           <Button
             variant="secondary"

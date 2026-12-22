@@ -7,6 +7,7 @@ import {
   seedEntrants,
   sortPlayedMatches,
   tournamentResults,
+  withdrawalWalkovers,
 } from "./view";
 import type { TournamentMatch } from "@/types";
 
@@ -260,5 +261,43 @@ describe("planKnockout", () => {
         tournament_matches: [m],
       }),
     ).toThrow("groups unfinished");
+  });
+});
+
+describe("withdrawals", () => {
+  const group = (
+    p1: number,
+    p2: number,
+    result?: { winner: number; racks: [number, number] },
+  ) => ({ ...fixture(p1, p2, result), bracket: "group" as const, group_no: 1 });
+
+  it("walks over every unplayed match against whoever left, and nothing else", () => {
+    const played = group(1, 3, { winner: 3, racks: [2, 5] });
+    const open = group(1, 2);
+    const untouched = group(2, 4);
+    expect(
+      withdrawalWalkovers([played, open, untouched], new Set([1])),
+    ).toEqual([{ id: open.id, winner_id: 2 }]);
+  });
+
+  it("puts the next one down through to the knockout in their place", () => {
+    // 1 tops the group, then 2, then 3 — and 1 has left.
+    const plan = planKnockout({
+      advance: 2,
+      tournament_players: [
+        { player_id: 1, withdrawn: true },
+        { player_id: 2 },
+        { player_id: 3 },
+      ],
+      tournament_matches: [
+        group(1, 2, { winner: 1, racks: [5, 0] }),
+        group(1, 3, { winner: 1, racks: [5, 0] }),
+        group(2, 3, { winner: 2, racks: [5, 0] }),
+      ],
+    });
+    const seated = plan.matches.flatMap((m) => [m.p1_id, m.p2_id]);
+    expect(seated).toContain(2);
+    expect(seated).toContain(3);
+    expect(seated).not.toContain(1);
   });
 });

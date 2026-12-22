@@ -1,7 +1,9 @@
 import { Avatar } from "@/components/ui/Avatar";
 import { ballTone } from "@/components/ui/ballTones";
 import type { Places } from "@/libs/algorithms/bracket";
-import type { Player } from "@/types";
+import type { Category, Player } from "@/types";
+import { CategoryBadge } from "@/components/ui/CategoryBadge";
+import { divisionPodiums, type Standing } from "@/libs/algorithms/leagueTable";
 import { useT } from "@/i18n";
 import PlayerLink from "@/components/players/PlayerLink";
 
@@ -43,11 +45,15 @@ export default function TournamentPodium({
    * against each other, so third is shared rather than decided — one step,
    * both faces on it, same as a real bronze tie.
    */
-  const steps: { rank: number; entrants: number[] }[] = [
-    ...(places.second !== null ? [{ rank: 2, entrants: [places.second] }] : []),
-    ...(places.first !== null ? [{ rank: 1, entrants: [places.first] }] : []),
-    ...(places.third.length > 0 ? [{ rank: 3, entrants: places.third }] : []),
-  ];
+  const first =
+    places.first !== null ? [{ rank: 1, entrants: [places.first] }] : [];
+  const second =
+    places.second !== null ? [{ rank: 2, entrants: [places.second] }] : [];
+  // Without a third there is no middle to read from, so it reads left to right.
+  const steps: { rank: number; entrants: number[] }[] =
+    places.third.length > 0
+      ? [...second, ...first, { rank: 3, entrants: places.third }]
+      : [...first, ...second];
 
   /** The people behind one entrant: the player, and their partner in a pair. */
   const peopleOf = (entrant: number) => {
@@ -151,6 +157,43 @@ export default function TournamentPodium({
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/** A league that crowns winners per division: one podium each, under its
+ *  division's name. */
+export function DivisionPodiums({
+  table,
+  winners,
+  byId,
+}: {
+  table: Standing[];
+  winners: number;
+  byId: Map<
+    number,
+    Pick<Player, "name" | "avatar_url" | "slug"> & {
+      category?: Category | null;
+    }
+  >;
+}) {
+  return (
+    /* Side by side where they fit, wrapping one under another where not. */
+    <div className="flex flex-wrap justify-center gap-y-6">
+      {divisionPodiums(table, (id) => byId.get(id)?.category, winners).map(
+        ({ category, places }) => (
+          <div key={category} className="flex min-w-64 flex-1 flex-col">
+            <div className="flex justify-center pt-4">
+              <CategoryBadge category={category} full />
+            </div>
+            {/* Pushed to the bottom: a two-line name in one division must
+                not lift its plinths above the next division's. */}
+            <div className="mt-auto">
+              <TournamentPodium places={places} byId={byId} />
+            </div>
+          </div>
+        ),
+      )}
     </div>
   );
 }
