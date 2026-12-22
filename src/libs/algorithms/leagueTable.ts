@@ -9,7 +9,8 @@
  *
  * Pure — see leagueTable.test.ts.
  */
-import type { TournamentMatch } from "@/types";
+import { CATEGORIES, type Category, type TournamentMatch } from "@/types";
+import type { Places } from "./bracket/podium";
 
 export type Standing = {
   playerId: number;
@@ -119,6 +120,33 @@ export const leaguePodium = (table: Standing[]) => ({
   second: table[1]?.playerId ?? null,
   third: table[2] ? [table[2].playerId] : [],
 });
+
+/** Only the first `winners` steps of a podium: a tournament that crowns two
+ *  has no third. */
+export const topPlaces = (places: Places, winners: number): Places => ({
+  first: places.first,
+  second: winners >= 2 ? places.second : null,
+  third: winners >= 3 ? places.third : [],
+});
+
+/**
+ * One podium per division, each read off the combined table filtered to that
+ * division's players — the same results, ranked among their own. Divisions
+ * nobody entered are left out. Uses each player's division as it is now, not
+ * as it was when they entered.
+ */
+export function divisionPodiums(
+  table: Standing[],
+  categoryOf: (id: number) => Category | null | undefined,
+  winners: number,
+): { category: Category; places: Places }[] {
+  return CATEGORIES.flatMap((category) => {
+    const own = table.filter((r) => categoryOf(r.playerId) === category);
+    return own.length
+      ? [{ category, places: topPlaces(leaguePodium(own), winners) }]
+      : [];
+  });
+}
 
 /** One table per group, in group order. */
 export function groupStandings(

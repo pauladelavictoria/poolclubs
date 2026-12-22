@@ -294,6 +294,42 @@ export const useManageTournaments = () => {
       onSuccess: refresh,
     }),
 
+    /** Left the tournament partway: their unplayed matches become walkovers
+     *  (see fileWalkovers) and they are skipped when the knockout is cut. */
+    setWithdrawn: useMutation({
+      mutationFn: async ({
+        tournamentId,
+        playerId,
+        withdrawn,
+      }: {
+        tournamentId: number;
+        playerId: number;
+        withdrawn: boolean;
+      }) => {
+        await supabase
+          .from("tournament_players")
+          .update({ withdrawn })
+          .eq("tournament_id", tournamentId)
+          .eq("player_id", playerId)
+          .throwOnError();
+      },
+      onSuccess: refresh,
+    }),
+
+    /** A result with no game: the winner set straight onto the fixture. */
+    fileWalkovers: useMutation({
+      mutationFn: async (walkovers: { id: string; winner_id: number }[]) => {
+        // ponytail: one update per match; a handful at most per withdrawal.
+        for (const { id, winner_id } of walkovers)
+          await supabase
+            .from("tournament_matches")
+            .update({ winner_id })
+            .eq("id", id)
+            .throwOnError();
+      },
+      onSuccess: refresh,
+    }),
+
     /** Admin-only, and only meaningful while entries are still open — RLS
      *  enforces the former, the page's own "open" gate the latter. */
     setPaid: useMutation({

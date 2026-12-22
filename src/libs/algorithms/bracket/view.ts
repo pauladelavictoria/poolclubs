@@ -13,6 +13,7 @@ import {
   groupStandings,
   leaguePodium,
   standings,
+  topPlaces,
 } from "@/libs/algorithms/leagueTable";
 import { placings } from "./podium";
 import type { MatchLike } from "./resolve";
@@ -62,6 +63,8 @@ export function tournamentResults<
     format: "double_elim" | "league" | "group_knockout";
     points_win: number;
     points_play: number;
+    /** 1–3; missing reads as the full podium. */
+    winners?: number;
   },
   entrants: number[],
   matches: M[],
@@ -70,8 +73,10 @@ export function tournamentResults<
     win: tournament.points_win,
     play: tournament.points_play,
   });
-  const podium =
-    tournament.format === "league" ? leaguePodium(table) : placings(matches);
+  const podium = topPlaces(
+    tournament.format === "league" ? leaguePodium(table) : placings(matches),
+    tournament.winners ?? 3,
+  );
   return { table, podium };
 }
 
@@ -209,7 +214,7 @@ export function planStart(
  *  result: the qualifiers, seeded off the group tables, into a knockout. */
 export function planKnockout(tournament: {
   advance: number | null;
-  tournament_players: { player_id: number }[];
+  tournament_players: { player_id: number; withdrawn?: boolean }[];
   tournament_matches: TournamentMatch[];
 }): FixturePlan {
   const advance = tournament.advance ?? 2;
@@ -219,17 +224,48 @@ export function planKnockout(tournament: {
   if (groupMatches.some((m) => m.winner_id === null))
     throw new Error("groups unfinished");
 
+  // Whoever has left keeps their row in the group table but not their place
+  // in the knockout: the next one down goes through instead.
+  const gone = withdrawnIds(tournament.tournament_players);
   const tables = groupStandings(
     tournament.tournament_players.map((p) => p.player_id),
     groupMatches,
     groupCount(advance),
-  );
+  ).map((table) => table.filter((r) => !gone.has(r.playerId)));
   return {
     from: "groups",
     to: "running",
     drop: [],
     matches: buildKnockout(qualifiers(tables, advance), { doubleElim: false }),
   };
+}
+
+export const withdrawnIds = (
+  entries: { player_id: number; withdrawn?: boolean }[],
+) => new Set(entries.filter((e) => e.withdrawn).map((e) => e.player_id));
+
+/**
+ * The walkovers a withdrawal is owed: every unplayed match with both seats
+ * filled and someone in it who has left goes to the other side. Read off the
+ * resolved bracket, so a seat filled by a later result is caught the next
+ * time this runs. Where both have left it goes to the first seat, only so the
+ * draw can move on — the next round walks them over in turn.
+ */
+export function withdrawalWalkovers(
+  matches: MatchLike[],
+  withdrawn: Set<number>,
+): { id: string; winner_id: number }[] {
+  return matches.flatMap((m) => {
+    if (m.winner_id !== null || m.p1_id === null || m.p2_id === null) return [];
+    if (!withdrawn.has(m.p1_id) && !withdrawn.has(m.p2_id)) return [];
+    return [
+      {
+        id: m.id,
+        winner_id:
+          withdrawn.has(m.p1_id) && !withdrawn.has(m.p2_id) ? m.p2_id : m.p1_id,
+      },
+    ];
+  });
 }
 
 /**

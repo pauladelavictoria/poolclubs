@@ -12,7 +12,9 @@ import LeagueFixtures from "@/components/tournaments/LeagueFixtures";
 import YoutubeEmbed from "@/components/live/YoutubeEmbed";
 import { PlayerCountries } from "@/components/players/PlayerCountries";
 import { PlayerHighlight } from "@/components/players/PlayerHighlight";
-import TournamentPodium from "@/components/tournaments/TournamentPodium";
+import TournamentPodium, {
+  DivisionPodiums,
+} from "@/components/tournaments/TournamentPodium";
 import { Avatar } from "@/components/ui/Avatar";
 import { IconButton } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -218,11 +220,21 @@ export default function PublicTournamentPage() {
               <h2 className="px-6 pt-6 text-h3 font-semibold tracking-tight text-ink">
                 {t("tournaments.results")}
               </h2>
-              <TournamentPodium
-                places={podium}
-                byId={byId}
-                partners={partners}
-              />
+              {isLeague &&
+              tournament.winners_by_category &&
+              tournament.mode !== "doubles" ? (
+                <DivisionPodiums
+                  table={leagueRows}
+                  winners={tournament.winners}
+                  byId={byId}
+                />
+              ) : (
+                <TournamentPodium
+                  places={podium}
+                  byId={byId}
+                  partners={partners}
+                />
+              )}
             </section>
           )}
 
