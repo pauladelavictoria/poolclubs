@@ -1279,6 +1279,7 @@ export type Database = {
           ends_on: string | null
           entry_fee: string | null
           format: string
+          ko_draw_pending: boolean
           id: number
           legs: number
           mode: Database["public"]["Enums"]["GameMode"]
@@ -1306,6 +1307,7 @@ export type Database = {
           ends_on?: string | null
           entry_fee?: string | null
           format: string
+          ko_draw_pending?: boolean
           id?: number
           legs?: number
           mode?: Database["public"]["Enums"]["GameMode"]
@@ -1333,6 +1335,7 @@ export type Database = {
           ends_on?: string | null
           entry_fee?: string | null
           format?: string
+          ko_draw_pending?: boolean
           id?: number
           legs?: number
           mode?: Database["public"]["Enums"]["GameMode"]
@@ -1528,6 +1531,10 @@ export type Database = {
           p_to: string
           p_tournament: number
         }
+        Returns: undefined
+      }
+      draw_knockout: {
+        Args: { p_links: Json; p_tournament: number }
         Returns: undefined
       }
       drill_week_board: {

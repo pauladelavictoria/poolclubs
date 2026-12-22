@@ -4,7 +4,11 @@ import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
 import { PlayerOptions } from "@/components/players/PlayerOptions";
 import { runMutation } from "@/libs/browser/mutationToast";
-import { startField } from "@/libs/algorithms/bracket";
+import {
+  drawReady,
+  resolveBracket,
+  startField,
+} from "@/libs/algorithms/bracket";
 import type {
   TournamentDetail,
   useManageTournaments,
@@ -22,6 +26,7 @@ type Manage = Pick<
   | "addLateEntrant"
   | "removeEntrant"
   | "setWithdrawn"
+  | "drawKnockout"
 >;
 
 /** Typed out in full to remove an entrant: their played fixtures go too, and
@@ -76,6 +81,7 @@ export default function TournamentAdminPanel({
     addLateEntrant,
     removeEntrant,
     setWithdrawn,
+    drawKnockout,
   } = manage;
   const [adding, setAdding] = useState("");
   const [addingPartner, setAddingPartner] = useState("");
@@ -342,6 +348,34 @@ export default function TournamentAdminPanel({
                 {t("common.delete")}
               </Button>
             </div>
+          </div>
+        )}
+        {/* The single-elimination stage's losers-side seats are drawn, not
+            wired in: here, once the losers side has decided who they are. */}
+        {tournament.ko_draw_pending && (
+          <div className="space-y-2">
+            <p className="text-body text-ink-soft">
+              {t(
+                drawReady(resolveBracket(tournament.tournament_matches))
+                  ? "tournaments.drawReady"
+                  : "tournaments.drawPending",
+              )}
+            </p>
+            <Button
+              disabled={
+                !drawReady(resolveBracket(tournament.tournament_matches)) ||
+                drawKnockout.isPending
+              }
+              onClick={() =>
+                runMutation(
+                  drawKnockout.mutateAsync(tournament),
+                  t,
+                  "tournaments.drawn",
+                )
+              }
+            >
+              {t("tournaments.drawKnockout")}
+            </Button>
           </div>
         )}
         {withdrawals}

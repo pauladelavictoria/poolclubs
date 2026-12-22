@@ -19,7 +19,7 @@ export type Standing = {
   losses: number;
   racksWon: number;
   racksLost: number;
-  /** racksWon − racksLost, the first tie-break after wins. */
+  /** racksWon − racksLost, the tie-break after the direct encounters. */
   diff: number;
   /** wins × pointsWin + played × pointsPlay — the club's own scoring, 0 when
    *  `standings` was called with no `points` config (a group table, which has
@@ -49,15 +49,8 @@ const empty = (playerId: number): Standing => ({
   points: 0,
 });
 
-/**
- * `playerIds` seeds the table so entrants who have not played yet still appear.
- * Only matches with a winner count; racks come from the joined game, so a
- * result filed without one (a walkover) counts as a win with no racks.
- *
- * `points` ranks the table by the club's own scoring first; omitted (a group
- * table), every row's points stay 0 and the order falls back to wins as before.
- */
-export function standings(
+/** Every row's played, wins and racks, off the results — unsorted. */
+function tally(
   playerIds: number[],
   matches: ResultMatch[],
   points?: LeaguePoints,
@@ -97,20 +90,81 @@ export function standings(
     loser.racksLost += winnerRacks;
   }
 
-  return [...rows.values()]
-    .map((r) => ({
-      ...r,
-      diff: r.racksWon - r.racksLost,
-      points: points ? r.wins * points.win + r.played * points.play : 0,
-    }))
-    .sort(
-      (a, b) =>
-        b.points - a.points ||
-        b.wins - a.wins ||
-        b.diff - a.diff ||
-        b.racksWon - a.racksWon ||
-        a.playerId - b.playerId,
+  return [...rows.values()].map((r) => ({
+    ...r,
+    diff: r.racksWon - r.racksLost,
+    points: points ? r.wins * points.win + r.played * points.play : 0,
+  }));
+}
+
+/**
+ * `playerIds` seeds the table so entrants who have not played yet still appear.
+ * Only matches with a winner count; racks come from the joined game, so a
+ * result filed without one (a walkover) counts as a win with no racks.
+ *
+ * `points` ranks the table by the club's own scoring first; omitted (a group
+ * table), every row's points stay 0 and the order falls back to wins.
+ *
+ * Level on that, the direct encounters decide: a table of only the matches the
+ * tied entrants played against each other, ranked the same way, then on its
+ * rack difference. Still level after that, the overall rack difference, then
+ * racks won. A tie that takes in everyone (all of them 2–2 in a five-team
+ * group) has the whole table as its direct encounters, so it changes nothing.
+ * ponytail: one pass, not re-applied to whoever is still tied inside a
+ * three-way tie; the overall difference settles those.
+ */
+export function standings(
+  playerIds: number[],
+  matches: ResultMatch[],
+  points?: LeaguePoints,
+): Standing[] {
+  const rows = tally(playerIds, matches, points).sort(
+    (a, b) => b.points - a.points || b.wins - a.wins,
+  );
+
+  const out: Standing[] = [];
+  for (let i = 0; i < rows.length;) {
+    let j = i + 1;
+    while (
+      j < rows.length &&
+      rows[j].points === rows[i].points &&
+      rows[j].wins === rows[i].wins
+    )
+      j++;
+    const tied = rows.slice(i, j);
+    const ids = new Set(tied.map((r) => r.playerId));
+    const direct = new Map(
+      tally(
+        [...ids],
+        tied.length > 1
+          ? matches.filter(
+              (m) =>
+                m.p1_id !== null &&
+                m.p2_id !== null &&
+                ids.has(m.p1_id) &&
+                ids.has(m.p2_id),
+            )
+          : [],
+        points,
+      ).map((r) => [r.playerId, r]),
     );
+    out.push(
+      ...tied.sort((a, b) => {
+        const da = direct.get(a.playerId)!;
+        const db = direct.get(b.playerId)!;
+        return (
+          db.points - da.points ||
+          db.wins - da.wins ||
+          db.diff - da.diff ||
+          b.diff - a.diff ||
+          b.racksWon - a.racksWon ||
+          a.playerId - b.playerId
+        );
+      }),
+    );
+    i = j;
+  }
+  return out;
 }
 
 /** A league has no final to read a podium off, so the table is the podium.

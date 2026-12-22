@@ -397,92 +397,116 @@ export function paintResultCard(
 
   // The podium: second on the left, the winner in the middle, third on the
   // right — read middle-first, the way a real one is. Every step stands on the
-  // same floor, which is what makes the heights mean something.
-  const order = podiumOrder(spec.steps);
+  // same floor, which is what makes the heights mean something. A card crowned
+  // per division draws one podium per division, side by side on that floor.
+  const groups = spec.groups ?? [""];
+  const groupGap = u(60);
+  const groupWidth =
+    (W - PAD * 2 - groupGap * (groups.length - 1)) / groups.length;
   const gap = u(24);
-  const columnWidth = Math.min(
-    u(320),
-    (W - PAD * 2 - gap * (order.length - 1)) / Math.max(order.length, 1),
-  );
-  const podiumWidth = columnWidth * order.length + gap * (order.length - 1);
-  let columnX = (W - podiumWidth) / 2;
 
   /** Tall, taller, tallest: the plinth is the ranking, and the number on it
    *  only repeats what the height already said. */
   const PLINTH = { 1: 265, 2: 195, 3: 145 } as const;
   const AVATAR = { 1: 74, 2: 60, 3: 60 } as const;
   const NAME = { 1: 42, 2: 36, 3: 36 } as const;
+  /** Several podiums share the width, so their names and faces come down. */
+  const k = groups.length > 1 ? 0.8 : 1;
 
-  for (const index of order) {
-    const step = spec.steps[index];
-    const tone = rankTone(step.rank);
-    const rank = (step.rank === 1 ? 1 : step.rank === 2 ? 2 : 3) as 1 | 2 | 3;
-    const centreX = columnX + columnWidth / 2;
-
-    // The step. Rounded at the top only: it is a plinth standing on a floor,
-    // and rounding where it meets the floor lifts it off. roundRect takes one
-    // radius here rather than four — pureimage has no per-corner form — so the
-    // bottom is squared off by painting over it.
-    const plinthHeight = u(PLINTH[rank]);
-    const radius = u(18);
-    ctx.fillStyle = tone.fill;
-    ctx.beginPath();
-    ctx.roundRect(
-      columnX,
-      floor - plinthHeight,
-      columnWidth,
-      plinthHeight,
-      radius,
+  groups.forEach((label, group) => {
+    // Indices into spec.steps, so avatars stay lined up across every podium.
+    const own = spec.steps.flatMap((step, i) =>
+      (step.group ?? 0) === group ? [i] : [],
     );
-    ctx.fill();
-    ctx.fillRect(columnX, floor - radius, columnWidth, radius);
-
-    const rankFont = font(600, u(rank === 1 ? 72 : 56));
-    ctx.font = rankFont;
-    ctx.fillStyle = tone.ink;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(String(step.rank), centreX, floor - plinthHeight / 2);
-    ctx.textBaseline = "alphabetic";
-
-    // The name sits on the step rather than inside it, and wraps to a second
-    // line rather than shrinking: a column is narrow, two type sizes on one
-    // podium read as a mistake, and "Sara Cam…" is worse than two lines. Same
-    // two-line limit the app's own podium clamps to.
-    const nameSize = u(NAME[rank]);
-    const nameFont = font(rank === 1 ? 700 : 500, nameSize);
-    const nameLines = wrapText(
-      step.name,
-      columnWidth + gap,
-      2,
-      measure(nameFont),
+    const order = podiumOrder(own.map((i) => spec.steps[i])).map((i) => own[i]);
+    const groupX = PAD + group * (groupWidth + groupGap);
+    const columnWidth = Math.min(
+      u(320),
+      (groupWidth - gap * (order.length - 1)) / Math.max(order.length, 1),
     );
-    const lineHeight = nameSize * 1.2;
-    const nameBaseline = floor - plinthHeight - u(26);
-    ctx.font = nameFont;
-    ctx.fillStyle = rank === 1 ? INK : INK_SOFT;
-    nameLines.forEach((line, lineIndex) => {
-      ctx.fillText(
-        line,
-        centreX,
-        nameBaseline - (nameLines.length - 1 - lineIndex) * lineHeight,
+    const podiumWidth = columnWidth * order.length + gap * (order.length - 1);
+    let columnX = groupX + (groupWidth - podiumWidth) / 2;
+
+    // The division's name in the bottom margin, under its own plinths.
+    if (label) {
+      ctx.font = font(600, u(30));
+      ctx.fillStyle = INK_FAINT;
+      ctx.textAlign = "center";
+      ctx.fillText(label.toUpperCase(), groupX + groupWidth / 2, floor + u(48));
+      ctx.textAlign = "left";
+    }
+
+    for (const index of order) {
+      const step = spec.steps[index];
+      const tone = rankTone(step.rank);
+      const rank = (step.rank === 1 ? 1 : step.rank === 2 ? 2 : 3) as 1 | 2 | 3;
+      const centreX = columnX + columnWidth / 2;
+
+      // The step. Rounded at the top only: it is a plinth standing on a floor,
+      // and rounding where it meets the floor lifts it off. roundRect takes one
+      // radius here rather than four — pureimage has no per-corner form — so the
+      // bottom is squared off by painting over it.
+      const plinthHeight = u(PLINTH[rank]);
+      const radius = u(18);
+      ctx.fillStyle = tone.fill;
+      ctx.beginPath();
+      ctx.roundRect(
+        columnX,
+        floor - plinthHeight,
+        columnWidth,
+        plinthHeight,
+        radius,
       );
-    });
+      ctx.fill();
+      ctx.fillRect(columnX, floor - radius, columnWidth, radius);
 
-    // The face, above the name. A player with no photograph gets their initial
-    // on the cue ball's grey, which is what the app's own Avatar falls back to.
-    const avatarR = u(AVATAR[rank]);
-    const avatarY =
-      nameBaseline -
-      (nameLines.length - 1) * lineHeight -
-      nameSize -
-      u(16) -
-      avatarR;
-    face(avatars?.[index] ?? null, step.name, centreX, avatarY, avatarR);
+      const rankFont = font(600, u(rank === 1 ? 72 : 56));
+      ctx.font = rankFont;
+      ctx.fillStyle = tone.ink;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(String(step.rank), centreX, floor - plinthHeight / 2);
+      ctx.textBaseline = "alphabetic";
 
-    ctx.textAlign = "left";
-    columnX += columnWidth + gap;
-  }
+      // The name sits on the step rather than inside it, and wraps to a second
+      // line rather than shrinking: a column is narrow, two type sizes on one
+      // podium read as a mistake, and "Sara Cam…" is worse than two lines. Same
+      // two-line limit the app's own podium clamps to.
+      const nameSize = u(NAME[rank] * k);
+      const nameFont = font(rank === 1 ? 700 : 500, nameSize);
+      const nameLines = wrapText(
+        step.name,
+        columnWidth + gap,
+        2,
+        measure(nameFont),
+      );
+      const lineHeight = nameSize * 1.2;
+      const nameBaseline = floor - plinthHeight - u(26);
+      ctx.font = nameFont;
+      ctx.fillStyle = rank === 1 ? INK : INK_SOFT;
+      nameLines.forEach((line, lineIndex) => {
+        ctx.fillText(
+          line,
+          centreX,
+          nameBaseline - (nameLines.length - 1 - lineIndex) * lineHeight,
+        );
+      });
+
+      // The face, above the name. A player with no photograph gets their initial
+      // on the cue ball's grey, which is what the app's own Avatar falls back to.
+      const avatarR = u(AVATAR[rank] * k);
+      const avatarY =
+        nameBaseline -
+        (nameLines.length - 1) * lineHeight -
+        nameSize -
+        u(16) -
+        avatarR;
+      face(avatars?.[index] ?? null, step.name, centreX, avatarY, avatarR);
+
+      ctx.textAlign = "left";
+      columnX += columnWidth + gap;
+    }
+  });
 }
 
 /**

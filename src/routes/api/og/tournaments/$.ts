@@ -5,10 +5,12 @@ import { resolveBracket, tournamentResults } from "@/libs/algorithms/bracket";
 import { eventDates } from "@/libs/algorithms/eventDates";
 import {
   clubCardSpec,
+  divisionPodiumIds,
   podiumIds,
   resultCardSpec,
 } from "@/libs/algorithms/cards";
 import { translate } from "@/i18n/translate";
+import { divisionPodiums } from "@/libs/algorithms/leagueTable";
 import type { TournamentMatch, TournamentStatus } from "@/types";
 
 /** Link previews are Spanish, like every other public head tag in this app —
@@ -38,7 +40,7 @@ export const Route = createFileRoute("/api/og/tournaments/$")({
         const { data: tournament } = await supabase
           .from("tournaments")
           .select(
-            `id, name, format, starts_on, ends_on, status, points_win, points_play,
+            `id, name, format, mode, starts_on, ends_on, status, points_win, points_play, winners, winners_by_category,
                club:clubs!inner(name, slug, logo_url, is_public),
                tournament_players(player_id, partner_id),
                tournament_matches(*, game:games(player_1_id, player_1_score, player_2_score))`,
@@ -58,7 +60,7 @@ export const Route = createFileRoute("/api/og/tournaments/$")({
         );
         const chrome = { logoUrl: club.logo_url, markUrl, size };
 
-        const { podium: places } = tournamentResults(
+        const { podium: places, table } = tournamentResults(
           {
             ...tournament,
             format: tournament.format as
@@ -86,14 +88,31 @@ export const Route = createFileRoute("/api/og/tournaments/$")({
             chrome,
           );
 
-        const ids = podiumIds(places);
         // A couples podium names both halves of each pair; the faces stay one
         // per place, the entrant's.
         const partners = partnersOf(tournament.tournament_players ?? []);
+        // Crowned per division, as the page does it (DivisionPodiums): the
+        // whole table's people are needed then, to know their divisions.
+        const byDivision =
+          tournament.format === "league" &&
+          tournament.winners_by_category &&
+          tournament.mode !== "doubles";
+        const podiumPeople = podiumIds(places);
         const people = await peopleOf(supabase, [
-          ...ids,
-          ...ids.flatMap((id) => partners.get(id) ?? []),
+          ...(byDivision ? table.map((r) => r.playerId) : podiumPeople),
+          ...podiumPeople.flatMap((id) => partners.get(id) ?? []),
         ]);
+        const divisions = byDivision
+          ? divisionPodiums(
+              table,
+              (id) => people.get(id)?.category,
+              tournament.winners,
+            ).map((d) => ({
+              label: translate("es", `category.${d.category}`),
+              places: d.places,
+            }))
+          : undefined;
+        const ids = divisions ? divisionPodiumIds(divisions) : podiumPeople;
         const nameOf = pairNameOf(
           partners,
           (id) => people.get(id)?.name ?? "—",
@@ -105,6 +124,7 @@ export const Route = createFileRoute("/api/og/tournaments/$")({
             title: tournament.name,
             subtitle: dates,
             places,
+            divisions,
             nameOf,
           }),
           {

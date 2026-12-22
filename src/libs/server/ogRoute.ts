@@ -13,6 +13,7 @@
 import { getSupabaseServer } from "@/libs/supabase/server";
 import { PERSON_COLS, PLAYER_COLS } from "@/queries/public/shared";
 import type { RenderedCard } from "@/libs/server/cardImage";
+import type { Category } from "@/types";
 
 /** An hour on the visitor's side, a day on the CDN's. What changes a card
  *  sooner is the `v` cache-buster on the page's meta tag, not this. */
@@ -88,7 +89,10 @@ export async function peopleOf(supabase: Supabase, ids: number[]) {
   return new Map(
     (data ?? []).map((row) => [
       row.id,
-      row.person as { name?: string; avatar_url?: string } | null,
+      {
+        ...(row.person as { name?: string; avatar_url?: string } | null),
+        category: row.category as Category,
+      },
     ]),
   );
 }

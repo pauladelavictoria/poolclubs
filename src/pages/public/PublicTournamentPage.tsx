@@ -28,6 +28,7 @@ import {
   groupCount,
   raceFor,
   resolveBracket,
+  hideDraw,
   qualifyMarks,
   tournamentResults,
 } from "@/libs/algorithms/bracket";
@@ -92,9 +93,11 @@ export default function PublicTournamentPage() {
   );
   // resolveBracket fills each empty seat from the match that feeds it, so a draw
   // reads forward rather than only backward.
-  const matches = resolveBracket(
+  const resolved = resolveBracket(
     tournament.tournament_matches as TournamentMatch[],
   );
+  // A knockout still to be drawn shows its losers-side seats empty.
+  const matches = tournament.ko_draw_pending ? hideDraw(resolved) : resolved;
   const index = bracketIndex(matches);
   const raceOf = (match: TournamentMatch) =>
     raceFor(match, tournament, matches);
